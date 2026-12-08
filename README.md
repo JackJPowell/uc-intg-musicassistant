@@ -20,6 +20,12 @@ Music Assistant is a free, open-source media player manager that lets you play m
 - Automatic mDNS discovery of Music Assistant servers on the local network
 - Persistent WebSocket connection with automatic reconnect
 
+Sensor display labels use the Music Assistant player name as the room label,
+for example **Kitchen · Now playing** and **Kitchen · Queue**, so players remain
+distinguishable when they share a page. The server-wide Active Players sensor
+uses **Playing**. Full entity names, such as **Kitchen – Now Playing** and
+**Kitchen – Queue Position**, remain available for configuration.
+
 ## Requirements
 
 - [Music Assistant](https://music-assistant.io/) server 2.x running on your network
@@ -74,10 +80,45 @@ services:
 ### Running Directly
 
 ```bash
-python3 -m venv .venv && source .venv/bin/activate
-pip install -r requirements.txt
-python3 intg-musicassistant/driver.py
+uv sync
+uv run python intg-musicassistant/driver.py
 ```
+
+## Development and Releases
+
+Install [uv](https://docs.astral.sh/uv/getting-started/installation/). Python 3.14
+is selected by `.python-version`; the source continues to declare Python 3.11+ support.
+`pyproject.toml` declares all dependencies and `uv.lock` records the preferred versions.
+Use `uv add LIBRARY` or `uv add --dev TOOL` and commit both files. Use
+`uv lock --upgrade-package PACKAGE` for intentional upgrades.
+
+```bash
+uv run pytest
+uv run ruff check
+uv run ruff format --check
+uv run ty check
+./setup.sh  # Enable version checks in the local pre-push hook once per clone.
+docker compose -f dev/docker-compose.yml up --build
+```
+
+The existing development container uses nodemon and keeps dependencies in `/opt/venv`
+so the source mount does not hide them. Rebuild images after dependency changes.
+Update `.python-version` and both Dockerfiles together when changing Python.
+Existing deployments with persisted startup commands should remove those commands
+or use `/opt/venv/bin/python -u intg-musicassistant/driver.py`. Preserve the `/config`
+volume when recreating the container.
+
+Releases use `JackJPowell/uc-intg-build` **v1.0.1**, matching the demo's reusable
+workflow pattern. Push a `v*` tag matching `driver.json` and `pyproject.toml`.
+Manual dispatch builds and validates without publishing, matching the demo.
+Tag releases extract matching changelog notes,
+validates the ARM64 archive and GLIBC ceiling (2.38), and publishes Docker images
+for amd64 and arm64. Its combined workflow controls job ordering; Docker follows
+packaging. Device validation is still required.
+
+Archives use `uc-intg-musicassistant-<version>-aarch64.tar.gz`, containing
+`driver.json` and `bin/driver` with its runtime libraries. The Docker image remains
+`ghcr.io/jackjpowell/uc-intg-musicassistant`, with version and `latest` tags.
 
 ## Environment Variables
 

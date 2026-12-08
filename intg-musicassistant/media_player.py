@@ -12,10 +12,7 @@ from __future__ import annotations
 import logging
 from typing import Any
 
-import browser as ma_browser
-import device as _device_module
 import ucapi
-from const import DeviceConfig, SimpleCommands
 from ucapi import EntityTypes, media_player
 from ucapi.media_player import (
     Attributes,
@@ -28,6 +25,10 @@ from ucapi.media_player import (
     SearchResults,
 )
 from ucapi_framework import MediaPlayerAttributes, MediaPlayerEntity, create_entity_id
+
+import browser as ma_browser
+import device as _device_module
+from const import DeviceConfig, SimpleCommands
 
 _LOG = logging.getLogger(__name__)
 
@@ -87,9 +88,7 @@ class MusicAssistantMediaPlayer(MediaPlayerEntity):
         self._player_id = player_id
 
         # Build a deterministic entity ID from server + player
-        entity_id = create_entity_id(
-            EntityTypes.MEDIA_PLAYER, config_device.identifier, player_id
-        )
+        entity_id = create_entity_id(EntityTypes.MEDIA_PLAYER, config_device.identifier, player_id)
 
         # Determine features based on what this player supports at creation time
         features = list(_BASE_FEATURES)
@@ -109,9 +108,7 @@ class MusicAssistantMediaPlayer(MediaPlayerEntity):
             features,
             attributes={Attributes.STATE: ""},
             device_class=DeviceClasses.SPEAKER,
-            options={
-                media_player.Options.SIMPLE_COMMANDS: [c.value for c in SimpleCommands]
-            },
+            options={media_player.Options.SIMPLE_COMMANDS: [c.value for c in SimpleCommands]},
             cmd_handler=self.handle_command,
         )
 
@@ -135,9 +132,7 @@ class MusicAssistantMediaPlayer(MediaPlayerEntity):
         self.update(
             MediaPlayerAttributes(
                 STATE=self._device.get_ucapi_state(self._player_id),
-                VOLUME=int(ma_player.volume_level)
-                if ma_player and ma_player.volume_level is not None
-                else None,
+                VOLUME=int(ma_player.volume_level) if ma_player and ma_player.volume_level is not None else None,
                 MUTED=ma_player.volume_muted if ma_player else None,
                 REPEAT=self._device.get_repeat_mode(self._player_id),
                 SHUFFLE=self._device.get_shuffle(self._player_id),
@@ -234,9 +229,7 @@ class MusicAssistantMediaPlayer(MediaPlayerEntity):
                     await self._device.volume_down(self._player_id)
                 case Commands.MUTE_TOGGLE:
                     muted = self.muted
-                    await self._device.mute(
-                        self._player_id, not muted if muted is not None else True
-                    )
+                    await self._device.mute(self._player_id, not muted if muted is not None else True)
                 case Commands.MUTE:
                     await self._device.mute(self._player_id, True)
                 case Commands.UNMUTE:
@@ -282,7 +275,5 @@ class MusicAssistantMediaPlayer(MediaPlayerEntity):
             _LOG.error("[%s] Command %s error: %s", self._player_id, cmd_id, exc)
             return ucapi.StatusCodes.BAD_REQUEST
         except Exception as exc:  # pylint: disable=broad-except
-            _LOG.error(
-                "[%s] Unexpected error in command %s: %s", self._player_id, cmd_id, exc
-            )
+            _LOG.error("[%s] Unexpected error in command %s: %s", self._player_id, cmd_id, exc)
             return ucapi.StatusCodes.SERVER_ERROR

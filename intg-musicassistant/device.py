@@ -20,11 +20,11 @@ from music_assistant_client import MusicAssistantClient
 from music_assistant_models.enums import EventType
 from music_assistant_models.player import Player
 from music_assistant_models.player_queue import PlayerQueue
-
-from artwork import get_image_url
-from const import DeviceConfig, MA_REPEAT_MAP, MA_STATE_MAP, UC_REPEAT_MAP
 from ucapi import media_player
 from ucapi_framework import BaseConfigManager, ExternalClientDevice
+
+from artwork import get_image_url
+from const import MA_REPEAT_MAP, MA_STATE_MAP, UC_REPEAT_MAP, DeviceConfig
 
 _LOG = logging.getLogger(__name__)
 
@@ -168,18 +168,14 @@ class Device(ExternalClientDevice):
 
         # start_listening() connects, fetches all state, sets init_ready, then blocks.
         # Run it in the background so we can await init_ready here.
-        self._listen_task = asyncio.create_task(
-            client.start_listening(init_ready=self._init_ready)
-        )
+        self._listen_task = asyncio.create_task(client.start_listening(init_ready=self._init_ready))
 
         try:
             await asyncio.wait_for(self._init_ready.wait(), timeout=30)
         except asyncio.TimeoutError as exc:
             self._listen_task.cancel()
             self._listen_task = None
-            raise ConnectionError(
-                "Timed out waiting for Music Assistant initial state"
-            ) from exc
+            raise ConnectionError("Timed out waiting for Music Assistant initial state") from exc
 
         _LOG.info("[%s] Connected – %d players found", self.log_id, len(self.players))
         self._poll_task = asyncio.create_task(self._initial_sync())
@@ -271,9 +267,7 @@ class Device(ExternalClientDevice):
 
         media_item = current.media_item
         if media_item is not None:
-            info["media_title"] = (
-                getattr(media_item, "name", current.name) or current.name
-            )
+            info["media_title"] = getattr(media_item, "name", current.name) or current.name
             artists = getattr(media_item, "artists", None)
             if artists:
                 info["media_artist"] = "/".join(a.name for a in artists if a.name)
@@ -420,9 +414,7 @@ class Device(ExternalClientDevice):
 
     async def volume_set(self, player_id: str, volume: int) -> None:
         """Set volume (0-100)."""
-        await self._send(
-            "players/cmd/volume_set", player_id=player_id, volume_level=volume
-        )
+        await self._send("players/cmd/volume_set", player_id=player_id, volume_level=volume)
 
     async def volume_up(self, player_id: str) -> None:
         """Increase volume by one step."""
@@ -443,15 +435,11 @@ class Device(ExternalClientDevice):
     async def set_repeat(self, player_id: str, repeat_mode: str) -> None:
         """Set repeat mode (ucapi RepeatMode string → MA RepeatMode)."""
         ma_mode = UC_REPEAT_MAP.get(repeat_mode, "off")
-        await self._send(
-            "player_queues/repeat", queue_id=player_id, repeat_mode=ma_mode
-        )
+        await self._send("player_queues/repeat", queue_id=player_id, repeat_mode=ma_mode)
 
     async def set_shuffle(self, player_id: str, enabled: bool) -> None:
         """Enable or disable shuffle."""
-        await self._send(
-            "player_queues/shuffle", queue_id=player_id, shuffle_enabled=enabled
-        )
+        await self._send("player_queues/shuffle", queue_id=player_id, shuffle_enabled=enabled)
 
     async def clear_queue(self, player_id: str) -> None:
         """Clear the player queue."""
@@ -493,9 +481,7 @@ class Device(ExternalClientDevice):
             if src.name == source_name:
                 source_id = src.id
                 break
-        await self._send(
-            "players/cmd/select_source", player_id=player_id, source=source_id
-        )
+        await self._send("players/cmd/select_source", player_id=player_id, source=source_id)
 
     async def select_sound_mode(self, player_id: str, mode_name: str) -> None:
         """Select a sound mode by its display name."""
@@ -507,9 +493,7 @@ class Device(ExternalClientDevice):
             if sm.name == mode_name:
                 mode_id = sm.id
                 break
-        await self._send(
-            "players/cmd/select_sound_mode", player_id=player_id, sound_mode=mode_id
-        )
+        await self._send("players/cmd/select_sound_mode", player_id=player_id, sound_mode=mode_id)
 
     # =========================================================================
     # Internal helpers

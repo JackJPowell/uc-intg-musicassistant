@@ -1,6 +1,6 @@
 {
   "driver_id": "musicassistant_driver",
-  "version": "0.3.5",
+  "version": "1.0.0",
   "min_core_api": "0.20.0",
   "name": { "en": "Music Assistant" },
   "icon": "uc:music",
@@ -37,5 +37,5 @@
       }
     ]
   },
-  "release_date": "2026-07-24"
+  "release_date": "2026-12-08"
 }

@@ -20,12 +20,13 @@ import re
 from typing import Any
 from urllib.parse import urlparse, urlunparse
 
-from const import DeviceConfig
 import aiohttp
 from music_assistant_client import MusicAssistantClient
 from music_assistant_client.exceptions import CannotConnect
 from ucapi import RequestUserInput, SetupError
 from ucapi_framework import BaseSetupFlow
+
+from const import DeviceConfig
 
 _LOG = logging.getLogger(__name__)
 
@@ -66,9 +67,7 @@ class MusicAssistantSetupFlow(BaseSetupFlow[DeviceConfig]):
                 {
                     "field": {"text": {"value": ""}},
                     "id": "address",
-                    "label": {
-                        "en": "Server URL (e.g. http://192.168.1.10 or http://192.168.1.10:8095)"
-                    },
+                    "label": {"en": "Server URL (e.g. http://192.168.1.10 or http://192.168.1.10:8095)"},
                 },
             ],
         )
@@ -112,13 +111,7 @@ class MusicAssistantSetupFlow(BaseSetupFlow[DeviceConfig]):
                 {
                     "id": "divider",
                     "label": {"en": "— or —"},
-                    "field": {
-                        "label": {
-                            "value": {
-                                "en": "Paste an existing long-lived access token:"
-                            }
-                        }
-                    },
+                    "field": {"label": {"value": {"en": "Paste an existing long-lived access token:"}}},
                 },
                 {
                     "field": {"text": {"value": ""}},
@@ -132,9 +125,7 @@ class MusicAssistantSetupFlow(BaseSetupFlow[DeviceConfig]):
     # query_device – called for both steps
     # -------------------------------------------------------------------------
 
-    async def query_device(
-        self, input_values: dict[str, Any]
-    ) -> DeviceConfig | SetupError | RequestUserInput:
+    async def query_device(self, input_values: dict[str, Any]) -> DeviceConfig | SetupError | RequestUserInput:
         """
         Route between the two setup steps.
 
@@ -143,11 +134,7 @@ class MusicAssistantSetupFlow(BaseSetupFlow[DeviceConfig]):
         * If credentials are present, obtain/verify a token and connect.
         """
         # ── Step 1: address only ────────────────────────────────────────────
-        if (
-            "address" in input_values
-            and "token" not in input_values
-            and "username" not in input_values
-        ):
+        if "address" in input_values and "token" not in input_values and "username" not in input_values:
             raw = input_values.get("address", "")
             address = _normalise_address(raw)
 
@@ -159,9 +146,7 @@ class MusicAssistantSetupFlow(BaseSetupFlow[DeviceConfig]):
             return self._credentials_form(address)
 
         # ── Step 2: credentials ─────────────────────────────────────────────
-        address = self._pending_address or _normalise_address(
-            input_values.get("address", "")
-        )
+        address = self._pending_address or _normalise_address(input_values.get("address", ""))
         token = input_values.get("token", "").strip() or None
         username = input_values.get("username", "").strip() or None
         password = input_values.get("password", "").strip() or None
@@ -181,9 +166,7 @@ class MusicAssistantSetupFlow(BaseSetupFlow[DeviceConfig]):
                 async with aiohttp.ClientSession() as session:
                     async with session.post(
                         login_url,
-                        json={
-                            "credentials": {"username": username, "password": password}
-                        },
+                        json={"credentials": {"username": username, "password": password}},
                     ) as resp:
                         if resp.status == 401:
                             _LOG.warning(
@@ -193,17 +176,13 @@ class MusicAssistantSetupFlow(BaseSetupFlow[DeviceConfig]):
                             )
                             return self._credentials_form(address)
                         if resp.status != 200:
-                            _LOG.error(
-                                "Login error at %s: HTTP %s", address, resp.status
-                            )
+                            _LOG.error("Login error at %s: HTTP %s", address, resp.status)
                             return self._credentials_form(address)
                         data = await resp.json()
                         short_token = data.get("token")
 
                 # Upgrade to a long-lived token so credentials aren't stored
-                async with MusicAssistantClient(
-                    address, None, token=short_token
-                ) as client:
+                async with MusicAssistantClient(address, None, token=short_token) as client:
                     token = await client.auth.create_token("Unfolded Circle Remote")
                     _LOG.info("Long-lived token created for %s", address)
 
@@ -225,9 +204,7 @@ class MusicAssistantSetupFlow(BaseSetupFlow[DeviceConfig]):
     # Helpers
     # -------------------------------------------------------------------------
 
-    async def _verify_and_build_config(
-        self, address: str, token: str
-    ) -> DeviceConfig | SetupError | RequestUserInput:
+    async def _verify_and_build_config(self, address: str, token: str) -> DeviceConfig | SetupError | RequestUserInput:
         """Connect to MA, verify the server, and return a DeviceConfig."""
         _LOG.info("Verifying Music Assistant connection: %s", address)
 
@@ -267,9 +244,7 @@ class MusicAssistantSetupFlow(BaseSetupFlow[DeviceConfig]):
             return self.get_manual_entry_form()
 
         except TimeoutError:
-            _LOG.error(
-                "Timeout connecting to MA at %s – re-showing address form", address
-            )
+            _LOG.error("Timeout connecting to MA at %s – re-showing address form", address)
             self._pending_address = ""
             return self.get_manual_entry_form()
 
@@ -313,9 +288,7 @@ def _normalise_address(raw: str) -> str:
         # (e.g. "http:" from stripping "http://"), there is nothing valid to parse.
         if not inner or re.match(r"^https?:/?/?$", inner):
             return ""
-        _LOG.warning(
-            "Duplicate scheme detected in address %r - stripping outer scheme", raw
-        )
+        _LOG.warning("Duplicate scheme detected in address %r - stripping outer scheme", raw)
         return _normalise_address(inner)
     if not parsed.port:
         parsed = parsed._replace(netloc=f"{parsed.hostname}:{_DEFAULT_PORT}")

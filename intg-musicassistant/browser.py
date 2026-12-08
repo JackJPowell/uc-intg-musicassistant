@@ -29,9 +29,12 @@ from music_assistant_models.enums import MediaType
 from music_assistant_models.media_items import (
     Album,
     Artist,
+    Audiobook,
     ItemMapping,
     Playlist,
+    PodcastEpisode,
     Radio,
+    SoundEffect,
     Track,
 )
 from ucapi.api_definitions import Pagination
@@ -117,7 +120,9 @@ def _item_uri(item: Any) -> str:
     return getattr(item, "uri", None) or str(getattr(item, "item_id", ""))
 
 
-def _track_item(client: MusicAssistantClient, track: Track | ItemMapping) -> BrowseMediaItem:
+def _track_item(
+    client: MusicAssistantClient, track: Track | Radio | PodcastEpisode | Audiobook | SoundEffect | ItemMapping
+) -> BrowseMediaItem:
     artist_str: str | None = None
     album_str: str | None = None
     if isinstance(track, Track):
@@ -137,7 +142,9 @@ def _track_item(client: MusicAssistantClient, track: Track | ItemMapping) -> Bro
     )
 
 
-def _album_item(client: MusicAssistantClient, album: Album | ItemMapping, *, can_browse: bool = True) -> BrowseMediaItem:
+def _album_item(
+    client: MusicAssistantClient, album: Album | ItemMapping, *, can_browse: bool = True
+) -> BrowseMediaItem:
     artist_str: str | None = None
     if isinstance(album, Album):
         artist_str = "/".join(a.name for a in album.artists) if album.artists else None
@@ -271,11 +278,41 @@ async def browse(client: MusicAssistantClient, options: BrowseOptions) -> Browse
             media_id=_ROOT_ID,
             can_browse=True,
             items=[
-                BrowseMediaItem(title="Artists", media_class=MediaClass.ARTIST, media_type=MediaContentType.ARTIST, media_id=_ARTISTS_ID, can_browse=True),
-                BrowseMediaItem(title="Albums", media_class=MediaClass.ALBUM, media_type=MediaContentType.ALBUM, media_id=_ALBUMS_ID, can_browse=True),
-                BrowseMediaItem(title="Tracks", media_class=MediaClass.TRACK, media_type=MediaContentType.TRACK, media_id=_TRACKS_ID, can_browse=True),
-                BrowseMediaItem(title="Playlists", media_class=MediaClass.PLAYLIST, media_type=MediaContentType.PLAYLIST, media_id=_PLAYLISTS_ID, can_browse=True),
-                BrowseMediaItem(title="Radio", media_class=MediaClass.RADIO, media_type=MediaContentType.RADIO, media_id=_RADIO_ID, can_browse=True),
+                BrowseMediaItem(
+                    title="Artists",
+                    media_class=MediaClass.ARTIST,
+                    media_type=MediaContentType.ARTIST,
+                    media_id=_ARTISTS_ID,
+                    can_browse=True,
+                ),
+                BrowseMediaItem(
+                    title="Albums",
+                    media_class=MediaClass.ALBUM,
+                    media_type=MediaContentType.ALBUM,
+                    media_id=_ALBUMS_ID,
+                    can_browse=True,
+                ),
+                BrowseMediaItem(
+                    title="Tracks",
+                    media_class=MediaClass.TRACK,
+                    media_type=MediaContentType.TRACK,
+                    media_id=_TRACKS_ID,
+                    can_browse=True,
+                ),
+                BrowseMediaItem(
+                    title="Playlists",
+                    media_class=MediaClass.PLAYLIST,
+                    media_type=MediaContentType.PLAYLIST,
+                    media_id=_PLAYLISTS_ID,
+                    can_browse=True,
+                ),
+                BrowseMediaItem(
+                    title="Radio",
+                    media_class=MediaClass.RADIO,
+                    media_type=MediaContentType.RADIO,
+                    media_id=_RADIO_ID,
+                    can_browse=True,
+                ),
             ],
         )
         return BrowseResults(media=root, pagination=_pagination(1, 5, 5, 0))
@@ -284,31 +321,66 @@ async def browse(client: MusicAssistantClient, options: BrowseOptions) -> Browse
     if media_id == _ARTISTS_ID:
         items = await client.music.get_library_artists(limit=limit, offset=offset)
         children = [_artist_item(client, a) for a in items]
-        root = BrowseMediaItem(title="Artists", media_class=MediaClass.ARTIST, media_type=MediaContentType.ARTIST, media_id=_ARTISTS_ID, can_browse=True, items=children)
+        root = BrowseMediaItem(
+            title="Artists",
+            media_class=MediaClass.ARTIST,
+            media_type=MediaContentType.ARTIST,
+            media_id=_ARTISTS_ID,
+            can_browse=True,
+            items=children,
+        )
         return BrowseResults(media=root, pagination=_pagination(page, limit, len(children), offset))
 
     if media_id == _ALBUMS_ID:
         items = await client.music.get_library_albums(limit=limit, offset=offset)
         children = [_album_item(client, a) for a in items]
-        root = BrowseMediaItem(title="Albums", media_class=MediaClass.ALBUM, media_type=MediaContentType.ALBUM, media_id=_ALBUMS_ID, can_browse=True, items=children)
+        root = BrowseMediaItem(
+            title="Albums",
+            media_class=MediaClass.ALBUM,
+            media_type=MediaContentType.ALBUM,
+            media_id=_ALBUMS_ID,
+            can_browse=True,
+            items=children,
+        )
         return BrowseResults(media=root, pagination=_pagination(page, limit, len(children), offset))
 
     if media_id == _TRACKS_ID:
         items = await client.music.get_library_tracks(limit=limit, offset=offset)
         children = [_track_item(client, t) for t in items]
-        root = BrowseMediaItem(title="Tracks", media_class=MediaClass.TRACK, media_type=MediaContentType.TRACK, media_id=_TRACKS_ID, can_browse=True, items=children)
+        root = BrowseMediaItem(
+            title="Tracks",
+            media_class=MediaClass.TRACK,
+            media_type=MediaContentType.TRACK,
+            media_id=_TRACKS_ID,
+            can_browse=True,
+            items=children,
+        )
         return BrowseResults(media=root, pagination=_pagination(page, limit, len(children), offset))
 
     if media_id == _PLAYLISTS_ID:
         items = await client.music.get_library_playlists(limit=limit, offset=offset)
         children = [_playlist_item(client, p) for p in items]
-        root = BrowseMediaItem(title="Playlists", media_class=MediaClass.PLAYLIST, media_type=MediaContentType.PLAYLIST, media_id=_PLAYLISTS_ID, can_browse=True, items=children)
+        root = BrowseMediaItem(
+            title="Playlists",
+            media_class=MediaClass.PLAYLIST,
+            media_type=MediaContentType.PLAYLIST,
+            media_id=_PLAYLISTS_ID,
+            can_browse=True,
+            items=children,
+        )
         return BrowseResults(media=root, pagination=_pagination(page, limit, len(children), offset))
 
     if media_id == _RADIO_ID:
         items = await client.music.get_library_radios(limit=limit, offset=offset)
         children = [_radio_item(client, r) for r in items]
-        root = BrowseMediaItem(title="Radio", media_class=MediaClass.RADIO, media_type=MediaContentType.RADIO, media_id=_RADIO_ID, can_browse=True, items=children)
+        root = BrowseMediaItem(
+            title="Radio",
+            media_class=MediaClass.RADIO,
+            media_type=MediaContentType.RADIO,
+            media_id=_RADIO_ID,
+            can_browse=True,
+            items=children,
+        )
         return BrowseResults(media=root, pagination=_pagination(page, limit, len(children), offset))
 
     # ── MA URI → artist detail / album detail / generic MA browse ─────────────
@@ -341,7 +413,7 @@ async def browse(client: MusicAssistantClient, options: BrowseOptions) -> Browse
             except Exception:  # pylint: disable=broad-except
                 title = media_id.split("/")[-1] or media_id
             all_items = albums
-            children = [_album_item(client, a) for a in all_items[offset: offset + limit]]
+            children = [_album_item(client, a) for a in all_items[offset : offset + limit]]
             root = BrowseMediaItem(
                 title=title,
                 media_class=MediaClass.ARTIST,
@@ -369,7 +441,7 @@ async def browse(client: MusicAssistantClient, options: BrowseOptions) -> Browse
             except Exception:  # pylint: disable=broad-except
                 title = media_id.split("/")[-1] or media_id
             all_items = tracks
-            children = [_track_item(client, t) for t in all_items[offset: offset + limit]]
+            children = [_track_item(client, t) for t in all_items[offset : offset + limit]]
             root = BrowseMediaItem(
                 title=title,
                 media_class=MediaClass.ALBUM,
@@ -396,7 +468,7 @@ async def browse(client: MusicAssistantClient, options: BrowseOptions) -> Browse
             except Exception:  # pylint: disable=broad-except
                 title = media_id.split("/")[-1] or media_id
             all_items = tracks
-            children = [_track_item(client, t) for t in all_items[offset: offset + limit]]
+            children = [_track_item(client, t) for t in all_items[offset : offset + limit]]
             root = BrowseMediaItem(
                 title=title,
                 media_class=MediaClass.PLAYLIST,
@@ -409,14 +481,11 @@ async def browse(client: MusicAssistantClient, options: BrowseOptions) -> Browse
 
         # Generic fallback: delegate to MA browse (handles provider root folders, etc.)
         ma_items = await client.music.browse(path=media_id)
-        children = [_generic_item(client, i) for i in ma_items[offset: offset + limit]]
+        children = [_generic_item(client, i) for i in ma_items[offset : offset + limit]]
         # Don't mark the wrapper as browsable if all children are leaf items
         # (tracks/radio) — doing so causes the remote to cycle on an empty
         # directory when it tries to browse into the same URI again.
-        has_containers = any(
-            getattr(i, "media_type", None) not in _LEAF_TYPES
-            for i in ma_items
-        )
+        has_containers = any(getattr(i, "media_type", None) not in _LEAF_TYPES for i in ma_items)
         title = media_id.split("/")[-1] or media_id
         root = BrowseMediaItem(
             title=title,
@@ -430,7 +499,14 @@ async def browse(client: MusicAssistantClient, options: BrowseOptions) -> Browse
     except Exception as exc:  # pylint: disable=broad-except
         _LOG.warning("MA browse failed for %s: %s", media_id, exc)
         # can_browse=False prevents the remote from retrying the same path in a loop
-        empty = BrowseMediaItem(title=media_id, media_class=MediaClass.DIRECTORY, media_type=MediaContentType.MUSIC, media_id=media_id, can_browse=False, items=[])
+        empty = BrowseMediaItem(
+            title=media_id,
+            media_class=MediaClass.DIRECTORY,
+            media_type=MediaContentType.MUSIC,
+            media_id=media_id,
+            can_browse=False,
+            items=[],
+        )
         return BrowseResults(media=empty, pagination=_pagination(1, 0, 0, 0))
 
 

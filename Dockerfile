@@ -1,12 +1,19 @@
-FROM python:3.11-slim-bullseye
+FROM python:3.14-slim-bookworm
+
+COPY --from=ghcr.io/astral-sh/uv:latest /uv /uvx /usr/local/bin/
+
+ENV UV_PROJECT_ENVIRONMENT=/opt/venv \
+    UV_PYTHON_DOWNLOADS=never \
+    PATH="/opt/venv/bin:$PATH"
 
 WORKDIR /app
 
-COPY ./requirements.txt requirements.txt
-RUN pip3 install --no-cache-dir --upgrade -r requirements.txt
+COPY pyproject.toml uv.lock .python-version ./
+RUN uv sync --no-dev --no-install-project
+RUN /opt/venv/bin/python -c "import ucapi, ucapi_framework, music_assistant_client, music_assistant_models, aiohttp, orjson, mashumaro, zeroconf"
 RUN mkdir /config
 
-ADD . .
+COPY . .
 
 # Network configuration
 ENV UC_DISABLE_MDNS_PUBLISH="false"
@@ -17,6 +24,6 @@ ENV UC_INTEGRATION_HTTP_PORT="9090"
 # Configuration path
 ENV UC_CONFIG_HOME="/config"
 
-LABEL org.opencontainers.image.source https://github.com/jackjpowell/uc-intg-musicassistant
+LABEL org.opencontainers.image.source="https://github.com/jackjpowell/uc-intg-musicassistant"
 
-CMD ["python3", "-u", "intg-musicassistant/driver.py"]
+CMD ["/opt/venv/bin/python", "-u", "intg-musicassistant/driver.py"]

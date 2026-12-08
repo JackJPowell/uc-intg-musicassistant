@@ -26,14 +26,15 @@ def get_image_url(client: MusicAssistantClient, image: Any, size: int = 0) -> st
     server_info = client.server_info
     schema_version = getattr(server_info, "schema_version", 0)
 
-    if not getattr(image, "remotely_accessible", False) and schema_version >= 31:
+    base_url = getattr(server_info, "base_url", None)
+    if base_url and not getattr(image, "remotely_accessible", False) and schema_version >= 31:
         proxy_id = getattr(image, "proxy_id", None)
         if not proxy_id:
             provider = getattr(image, "provider")
             path = getattr(image, "path")
             raw_image_id = f"{provider}/{path}".encode()
             proxy_id = hashlib.sha256(raw_image_id, usedforsecurity=False).hexdigest()
-        base_url = server_info.base_url.rstrip("/")
+        base_url = base_url.rstrip("/")
         return f"{base_url}/imageproxy/{proxy_id}?size={size}"
 
     return client.get_image_url(image, size)

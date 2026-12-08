@@ -16,12 +16,12 @@ from __future__ import annotations
 
 import logging
 
+from music_assistant_models.enums import PlaybackState
 from ucapi import EntityTypes, sensor
+from ucapi_framework import SensorAttributes, SensorEntity, create_entity_id
 
 import device as _device_module
 from const import DeviceConfig
-from ucapi_framework import SensorAttributes, SensorEntity, create_entity_id
-from music_assistant_models.enums import PlaybackState
 
 _LOG = logging.getLogger(__name__)
 
@@ -43,13 +43,9 @@ class NowPlayingSensor(SensorEntity):
         self._device = device
         self._player_id = player_id
 
-        entity_id = create_entity_id(
-            EntityTypes.SENSOR, config_device.identifier, f"{player_id}_now_playing"
-        )
+        entity_id = create_entity_id(EntityTypes.SENSOR, config_device.identifier, f"{player_id}_now_playing")
 
-        _LOG.debug(
-            "Creating NowPlayingSensor entity %s for player %s", entity_id, player_id
-        )
+        _LOG.debug("Creating NowPlayingSensor entity %s for player %s", entity_id, player_id)
 
         super().__init__(
             entity_id,
@@ -61,6 +57,7 @@ class NowPlayingSensor(SensorEntity):
                 sensor.Attributes.UNIT: "",
             },
             device_class=sensor.DeviceClasses.CUSTOM,
+            options={sensor.Options.CUSTOM_LABEL: f"{player_name} · Now playing"},
         )
 
         self.subscribe_to_device(device)
@@ -107,13 +104,9 @@ class QueuePositionSensor(SensorEntity):
         self._device = device
         self._player_id = player_id
 
-        entity_id = create_entity_id(
-            EntityTypes.SENSOR, config_device.identifier, f"{player_id}_queue_pos"
-        )
+        entity_id = create_entity_id(EntityTypes.SENSOR, config_device.identifier, f"{player_id}_queue_pos")
 
-        _LOG.debug(
-            "Creating QueuePositionSensor entity %s for player %s", entity_id, player_id
-        )
+        _LOG.debug("Creating QueuePositionSensor entity %s for player %s", entity_id, player_id)
 
         super().__init__(
             entity_id,
@@ -125,6 +118,7 @@ class QueuePositionSensor(SensorEntity):
                 sensor.Attributes.UNIT: "",
             },
             device_class=sensor.DeviceClasses.CUSTOM,
+            options={sensor.Options.CUSTOM_LABEL: f"{player_name} · Queue"},
         )
 
         self.subscribe_to_device(device)
@@ -163,9 +157,7 @@ class ActivePlayersSensor(SensorEntity):
     ) -> None:
         self._device = device
 
-        entity_id = create_entity_id(
-            EntityTypes.SENSOR, f"{config_device.identifier}_active_players"
-        )
+        entity_id = create_entity_id(EntityTypes.SENSOR, f"{config_device.identifier}_active_players")
 
         _LOG.debug("Creating ActivePlayersSensor entity %s", entity_id)
 
@@ -179,6 +171,7 @@ class ActivePlayersSensor(SensorEntity):
                 sensor.Attributes.UNIT: "playing",
             },
             device_class=sensor.DeviceClasses.CUSTOM,
+            options={sensor.Options.CUSTOM_LABEL: "Playing"},
         )
 
         self.subscribe_to_device(device)
@@ -188,8 +181,7 @@ class ActivePlayersSensor(SensorEntity):
         count = sum(
             1
             for p in self._device.players
-            if (q := self._device.get_queue(p.player_id)) is not None
-            and q.state == PlaybackState.PLAYING
+            if (q := self._device.get_queue(p.player_id)) is not None and q.state == PlaybackState.PLAYING
         )
 
         self.update(SensorAttributes(STATE=sensor.States.ON, VALUE=count))

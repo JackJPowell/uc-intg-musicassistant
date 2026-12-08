@@ -5,7 +5,13 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## Unreleased
+## 1.0.0
+
+### Changed
+
+- Add compact sensor labels using the Music Assistant player name (e.g. “Kitchen · Now playing” and “Kitchen · Queue”) and “Playing” for the server-wide count, preserving full entity names for configuration.
+- Adopt the shared integration build v1.0.1 with ty type checking and uv dependency groups.
+
 
 ## v0.3.4 - 2026-07-24
 

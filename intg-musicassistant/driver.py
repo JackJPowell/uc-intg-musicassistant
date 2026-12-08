@@ -13,6 +13,8 @@ import asyncio
 import logging
 import os
 
+from ucapi_framework import BaseConfigManager, BaseIntegrationDriver, get_config_path
+
 from const import DeviceConfig
 from device import Device
 from discover import DeviceDiscovery
@@ -20,7 +22,6 @@ from media_player import MusicAssistantMediaPlayer
 from select_entity import SourceSelect
 from sensor import ActivePlayersSensor, NowPlayingSensor, QueuePositionSensor
 from setup import MusicAssistantSetupFlow
-from ucapi_framework import BaseConfigManager, BaseIntegrationDriver, get_config_path
 
 _LOG = logging.getLogger("driver")
 
@@ -53,24 +54,15 @@ async def main() -> None:
         device_class=Device,
         entity_classes=[
             # One media player entity per MA player
-            lambda cfg, dev: [
-                MusicAssistantMediaPlayer(cfg, dev, p.player_id, p.name)
-                for p in dev.players
-            ],
+            lambda cfg, dev: [MusicAssistantMediaPlayer(cfg, dev, p.player_id, p.name) for p in dev.players],
             # One source-select per player that has sources
             lambda cfg, dev: [
-                SourceSelect(cfg, dev, p.player_id, p.name)
-                for p in dev.players
-                if dev.get_source_list(p.player_id)
+                SourceSelect(cfg, dev, p.player_id, p.name) for p in dev.players if dev.get_source_list(p.player_id)
             ],
             # "Artist – Title" sensor per player
-            lambda cfg, dev: [
-                NowPlayingSensor(cfg, dev, p.player_id, p.name) for p in dev.players
-            ],
+            lambda cfg, dev: [NowPlayingSensor(cfg, dev, p.player_id, p.name) for p in dev.players],
             # Queue position sensor per player
-            lambda cfg, dev: [
-                QueuePositionSensor(cfg, dev, p.player_id, p.name) for p in dev.players
-            ],
+            lambda cfg, dev: [QueuePositionSensor(cfg, dev, p.player_id, p.name) for p in dev.players],
             # One server-level sensor: how many players are currently playing
             ActivePlayersSensor,
         ],

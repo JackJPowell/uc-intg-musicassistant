@@ -11,10 +11,10 @@ including the ``server_id`` used as our device identifier.
 
 import logging
 from typing import Any
-from zeroconf import IPVersion
 
 from ucapi_framework import DiscoveredDevice
 from ucapi_framework.discovery import MDNSDiscovery
+from zeroconf import IPVersion
 
 _LOG = logging.getLogger(__name__)
 
@@ -49,11 +49,7 @@ class DeviceDiscovery(MDNSDiscovery):
         # Resolve the first usable IPv4 address
         addresses = service_info.parsed_addresses(IPVersion.V4Only)
         ip = next(
-            (
-                a
-                for a in addresses
-                if not a.startswith("127.") and not a.startswith("169.254.")
-            ),
+            (a for a in addresses if not a.startswith("127.") and not a.startswith("169.254.")),
             None,
         )
         if not ip:
@@ -75,9 +71,7 @@ class DeviceDiscovery(MDNSDiscovery):
         server_id = props.get("server_id") or props.get("id")
         if not server_id:
             # Fall back to the service name (strip the service type suffix)
-            server_id = service_info.name.replace(
-                f".{MA_MDNS_SERVICE_TYPE}", ""
-            ).replace("-", "_")
+            server_id = service_info.name.replace(f".{MA_MDNS_SERVICE_TYPE}", "").replace("-", "_")
 
         # MA's TXT record is ServerInfoMessage.to_dict() which has no friendly_name field.
         # The service instance name (before the first dot) is the server_id — not human-readable.
@@ -94,9 +88,7 @@ class DeviceDiscovery(MDNSDiscovery):
         scheme = "https" if props.get("use_ssl") == "true" else "http"
         address = f"{scheme}://{ip}:{port}"
 
-        _LOG.debug(
-            "Discovered MA server: %s  id=%s  address=%s", name, server_id, address
-        )
+        _LOG.debug("Discovered MA server: %s  id=%s  address=%s", name, server_id, address)
 
         return DiscoveredDevice(
             identifier=server_id.replace("-", "_"),

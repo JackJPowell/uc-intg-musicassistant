@@ -47,7 +47,7 @@ class SimpleCommands(StrEnum):
 
 # Map Music Assistant PlaybackState values to ucapi media_player States
 MA_STATE_MAP: dict[str, str] = {
-    "idle": "ON",        # idle → player is on/ready but not playing
+    "idle": "ON",  # idle → player is on/ready but not playing
     "paused": "PAUSED",
     "playing": "PLAYING",
     "unknown": "UNKNOWN",
