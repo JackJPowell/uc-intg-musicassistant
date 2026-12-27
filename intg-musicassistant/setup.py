@@ -24,11 +24,12 @@ from urllib.parse import urlparse, urlunparse
 import aiohttp
 from music_assistant_client import MusicAssistantClient
 from music_assistant_client.exceptions import CannotConnect
-from ucapi import RequestUserInput, SetupError
-from ucapi_framework import BaseSetupFlow
+from ucapi import EntityTypes, RequestUserInput, SetupError
+from ucapi_framework import BaseSetupFlow, create_entity_id
+from ucapi_framework.migration import EntityMigrationMapping, MigrationData
 from ucapi_framework.setup import SetupSteps
 
-from const import DeviceConfig
+from const import DRIVER_ID, DeviceConfig
 from ma_connection import wait_for_initial_state
 
 _LOG = logging.getLogger(__name__)
@@ -43,6 +44,38 @@ class MusicAssistantSetupFlow(BaseSetupFlow[DeviceConfig]):
         super().__init__(*args, **kwargs)
         # Persists the validated address between step 1 and step 2
         self._pending_address: str = ""
+
+    async def is_migration_required(self, previous_version: str) -> bool:
+        """Offer migration for releases before the sensor ID correction in 1.1.0."""
+        previous = _version_parts(previous_version)
+        return previous is not None and previous < (1, 1, 0)
+
+    async def get_migration_data(self, previous_version: str, current_version: str) -> MigrationData:
+        """Preserve activity references to each server's legacy Active Players sensor.
+
+        Per-player Now Playing and Queue Position IDs did not change. Mappings
+        require only saved server configurations, not a live MA connection.
+        Return candidates for every saved server: BaseSetupFlow uses the Remote's
+        inventory and all activities to select relevant mappings and check their
+        destinations before writing any activity updates.
+        """
+        current = _version_parts(current_version)
+        mappings: list[EntityMigrationMapping] = []
+        if await self.is_migration_required(previous_version) and current is not None and current >= (1, 1, 0):
+            for device in self.config.all():
+                mappings.append(
+                    {
+                        "previous_entity_id": create_entity_id(
+                            EntityTypes.SENSOR, f"{device.identifier}_active_players"
+                        ),
+                        "new_entity_id": create_entity_id(EntityTypes.SENSOR, device.identifier, "active_players"),
+                    }
+                )
+        return {
+            "previous_driver_id": DRIVER_ID,
+            "new_driver_id": DRIVER_ID,
+            "entity_mappings": mappings,
+        }
 
     # -------------------------------------------------------------------------
     # Step 1 – Server URL
@@ -268,6 +301,12 @@ class MusicAssistantSetupFlow(BaseSetupFlow[DeviceConfig]):
                 await client.disconnect()
             except Exception:  # pylint: disable=broad-except
                 pass
+
+
+def _version_parts(value: str) -> tuple[int, int, int] | None:
+    """Read release components without depending on a development-only version library."""
+    match = re.fullmatch(r"v?(\d+)\.(\d+)\.(\d+)(?:-[0-9A-Za-z.-]+)?(?:\+[0-9A-Za-z.-]+)?", value.strip())
+    return (int(match[1]), int(match[2]), int(match[3])) if match else None
 
 
 def _normalise_address(raw: str) -> str:

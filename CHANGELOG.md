@@ -5,23 +5,31 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## 1.0.0
+## 1.1.0
+
+### Added
+
+- Framework entity migration from legacy Active Players sensor IDs, preserving
+  activity references during upgrades from 1.0.0 and earlier releases.
+- Standalone shuffle/repeat controls, schema-gated crossfade/autoplay switches,
+  sound-mode selection, queue action buttons, grouping, and queue transfer.
+- Native player options as switches, selects, and numbers using advertised
+  choices, ranges, and steps; read-only and unsupported options are omitted.
+- Next Track sensor and an entity reference with capability requirements.
 
 ### Fixed
 
+- Resolve queue metadata and commands against a grouped player's active queue.
 - Use framework shutdown from the driver entry point and remove the fixed-delay
   initial-sync task in favor of subscription refresh.
-- Own the runtime HTTP session explicitly, detach MA callbacks during cleanup,
-  and reject direct commands until initial state is ready.
-- Add lifecycle regression tests and document two framework lifecycle gaps with
-  minimal expected-failure reproducers in `docs/lifecycle.md`.
-
 - Route authentication submissions correctly after selecting a discovered server.
-- Correct the Active Players sensor device ID. Existing installations must remove
-  and re-add this sensor on the remote.
+- Correct the Active Players sensor device ID and provide migration mappings for
+  existing activity references.
 - Detect failed Music Assistant listeners immediately and clean up setup listeners.
 - Use framework reconnect backoff starting at 1 second and capped at 30 seconds.
 - Return service unavailable for browse/search while the connection is recovering.
+
+## 1.0.0
 
 ### Changed
 

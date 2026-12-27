@@ -20,6 +20,13 @@ CONFIG = DeviceConfig("server", "Music Assistant", "http://music-assistant:8095"
 ENTITY_ID = "sensor.server.active_players"
 
 
+class PlayerSnapshots(dict):
+    """The MA players collection iterates values and also provides get by ID."""
+
+    def __iter__(self):
+        return iter(self.values())
+
+
 class ControlledClient:
     """Control transport readiness, loss, and cleanup without network calls."""
 
@@ -39,7 +46,9 @@ class ControlledClient:
         self.listen_count = 0
         self.disconnect_count = 0
         self.callbacks = []
-        self.players = [SimpleNamespace(player_id="kitchen")]
+        self.players = PlayerSnapshots(
+            kitchen=SimpleNamespace(player_id="kitchen", active_source="kitchen", synced_to=None, active_group=None)
+        )
         self.player_queues = SimpleNamespace(get=lambda _id: SimpleNamespace(state=PlaybackState.PLAYING))
         self.send_command = AsyncMock()
 

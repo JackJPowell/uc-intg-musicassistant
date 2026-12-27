@@ -129,10 +129,63 @@ class Device(ExternalClientDevice):
         return self._client.players.get(player_id)
 
     def get_queue(self, queue_id: str) -> PlayerQueue | None:
-        """Return a PlayerQueue by queue_id (usually == player_id)."""
+        """Return the active MA queue for a player, including grouped followers.
+
+        An external source must not expose the player's inactive local queue.
+        A player with no selected source falls back to its own queue.
+        """
         if self._client is None:
             return None
+        player = self.get_player(queue_id)
+        if player is not None:
+            source = player.active_source
+            if source:
+                return self._client.player_queues.get(source)
+            parent = player.synced_to or player.active_group
+            if parent:
+                leader = self.get_player(parent)
+                return self._client.player_queues.get((leader.active_source if leader else None) or parent)
         return self._client.player_queues.get(queue_id)
+
+    def queue_id(self, player_id: str) -> str:
+        """Resolve queue commands against the same snapshot used by the UI."""
+        queue = self.get_queue(player_id)
+        if queue is None or not queue.available:
+            raise ValueError("This player has no active Music Assistant queue")
+        return queue.queue_id
+
+    def get_player_option(self, player_id: str, key: str) -> Any | None:
+        """Read a current advertised option rather than retaining a stale model."""
+        player = self.get_player(player_id)
+        return next((option for option in getattr(player, "options", ()) if option.key == key), None)
+
+    def get_target_players(self, player_id: str, *, grouping: bool = False) -> list[Player]:
+        """Return available destinations, respecting grouping compatibility."""
+        player = self.get_player(player_id)
+        if player is None:
+            return []
+        result = []
+        for target in self.players:
+            if target.player_id == player_id or not target.available or not target.enabled:
+                continue
+            if target.synced_to or target.active_group:
+                continue
+            if grouping:
+                compatible = player.can_group_with
+                if target.player_id not in compatible and target.provider not in compatible:
+                    continue
+                # Do not create a cycle by joining a leader to its own member.
+                if target.player_id in player.group_members:
+                    continue
+            else:
+                queue = self.get_queue(player_id)
+                if queue is not None and target.player_id == queue.queue_id:
+                    continue
+                target_queue = self._client.player_queues.get(target.player_id)
+                if target_queue is None or not target_queue.available:
+                    continue
+            result.append(target)
+        return result
 
     # =========================================================================
     # ExternalClientDevice hooks
@@ -461,15 +514,65 @@ class Device(ExternalClientDevice):
     async def set_repeat(self, player_id: str, repeat_mode: str) -> None:
         """Set repeat mode (ucapi RepeatMode string → MA RepeatMode)."""
         ma_mode = UC_REPEAT_MAP.get(repeat_mode, "off")
-        await self._send("player_queues/repeat", queue_id=player_id, repeat_mode=ma_mode)
+        await self._send("player_queues/repeat", queue_id=self.queue_id(player_id), repeat_mode=ma_mode)
 
     async def set_shuffle(self, player_id: str, enabled: bool) -> None:
         """Enable or disable shuffle."""
-        await self._send("player_queues/shuffle", queue_id=player_id, shuffle_enabled=enabled)
+        await self._send("player_queues/shuffle", queue_id=self.queue_id(player_id), shuffle_enabled=enabled)
 
     async def clear_queue(self, player_id: str) -> None:
         """Clear the player queue."""
-        await self._send("player_queues/clear", queue_id=player_id)
+        await self._send("player_queues/clear", queue_id=self.queue_id(player_id))
+
+    async def resume_queue(self, player_id: str) -> None:
+        """Resume the active queue without toggling an already playing player."""
+        await self._send("player_queues/resume", queue_id=self.queue_id(player_id))
+
+    async def set_queue_option(self, player_id: str, key: str, enabled: bool) -> None:
+        """Set a schema-101 queue setting using the supported client API."""
+        client = self._connected_client()
+        if key == "crossfade":
+            await client.player_queues.crossfade(self.queue_id(player_id), enabled)
+        elif key == "autoplay":
+            await client.player_queues.autoplay(self.queue_id(player_id), enabled)
+        else:
+            raise ValueError("Unknown queue option")
+
+    async def set_player_option(self, player_id: str, key: str, value: Any) -> None:
+        """Set an advertised writable hardware option."""
+        option = self.get_player_option(player_id, key)
+        if option is None or option.read_only:
+            raise ValueError("Player option is no longer writable")
+        await self._send("players/cmd/set_option", player_id=player_id, option_key=key, option_value=value)
+
+    async def transfer_queue(self, player_id: str, target_id: str) -> None:
+        """Move the active queue to a validated destination, preserving play state."""
+        if target_id not in {player.player_id for player in self.get_target_players(player_id)}:
+            raise ValueError("Queue destination is no longer available")
+        await self._send(
+            "player_queues/transfer",
+            source_queue_id=self.queue_id(player_id),
+            target_queue_id=target_id,
+            auto_play=None,
+        )
+
+    async def join_group(self, player_id: str, target_id: str) -> None:
+        """Join a compatible leader, or leave a dynamic group with an empty target."""
+        player = self.get_player(player_id)
+        if player is None:
+            raise ValueError("Player no longer exists")
+        self._connected_client()
+        parent_id = player.synced_to or player.active_group
+        parent = self.get_player(parent_id) if parent_id else None
+        if parent is not None and player_id in getattr(parent, "static_group_members", ()):
+            raise ValueError("This player is a fixed group member")
+        if not target_id:
+            if parent_id:
+                await self._send("players/cmd/ungroup", player_id=player_id)
+            return
+        if target_id not in {target.player_id for target in self.get_target_players(player_id, grouping=True)}:
+            raise ValueError("Incompatible group destination")
+        await self._send("players/cmd/group", player_id=player_id, target_player=target_id)
 
     async def add_to_favorites(self, player_id: str) -> None:
         """Add currently playing item to favorites."""

@@ -14,12 +14,13 @@ import logging
 
 from ucapi_framework import BaseConfigManager, BaseIntegrationDriver, get_config_path
 
-from const import DeviceConfig
+from const import DRIVER_ID, DeviceConfig
 from device import Device
 from discover import DeviceDiscovery
 from media_player import MusicAssistantMediaPlayer
+from player_controls import create_player_controls
 from select_entity import SourceSelect
-from sensor import ActivePlayersSensor, NowPlayingSensor, QueuePositionSensor
+from sensor import ActivePlayersSensor, NextTrackSensor, NowPlayingSensor, QueuePositionSensor
 from setup import MusicAssistantSetupFlow
 
 _LOG = logging.getLogger("driver")
@@ -49,10 +50,14 @@ async def main() -> None:
             lambda cfg, dev: [NowPlayingSensor(cfg, dev, p.player_id, p.name) for p in dev.players],
             # Queue position sensor per player
             lambda cfg, dev: [QueuePositionSensor(cfg, dev, p.player_id, p.name) for p in dev.players],
+            lambda cfg, dev: [NextTrackSensor(cfg, dev, p.player_id, p.name) for p in dev.players],
+            # Queue actions, grouping/transfer, and advertised hardware settings.
+            lambda cfg, dev: [entity for player in dev.players for entity in create_player_controls(cfg, dev, player)],
             # One server-level sensor: how many players are currently playing
             ActivePlayersSensor,
         ],
         require_connection_before_registry=True,
+        driver_id=DRIVER_ID,
     )
 
     driver.config_manager = BaseConfigManager(

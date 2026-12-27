@@ -17,6 +17,12 @@ Music Assistant is a free, open-source media player manager that lets you play m
 - Now Playing sensor showing the current artist and track title per player
 - Queue Position sensor showing the track number within the active queue
 - Active Players sensor showing how many players are currently playing
+- Next Track sensor showing the next item selected by Music Assistant
+- Standalone shuffle, repeat, crossfade, autoplay, and sound-mode controls
+- Clear queue, resume queue, and favorite-current-track buttons
+- Queue transfer and compatible speaker grouping selectors
+- Switches, selects, and numeric controls for writable native player options,
+  such as night mode, equalizer mode, bass, treble, and balance
 - Automatic mDNS discovery of Music Assistant servers on the local network
 - Persistent WebSocket connection with automatic reconnect
 
@@ -26,12 +32,28 @@ distinguishable when they share a page. The server-wide Active Players sensor
 uses **Playing**. Full entity names, such as **Kitchen – Now Playing** and
 **Kitchen – Queue Position**, remain available for configuration.
 
+Available controls depend on the server version and player capabilities.
+See the [entity reference](docs/entities.md) for requirements, grouping semantics,
+and how to add the new controls.
+
 ## Upgrading an existing installation
 
-Remove the old **Active Players** sensor from the remote configuration and add
-the newly available sensor again. Its entity ID has changed to fix subscription
-and connection-state updates. Now Playing and Queue Position sensors retain
-their existing IDs.
+Version **1.1.0** supports framework entity migration for the **Active Players**
+sensor renamed from `sensor.<server_id>_active_players` to
+`sensor.<server_id>.active_players`. Now Playing and Queue Position keep their IDs.
+
+Before migrating, add the corrected Active Players sensors that replace legacy
+sensors configured on the Remote or referenced in activities. Keep the old sensors
+until migration finishes. Framework 1.14.2 checks the Remote's configured entities
+and all activities, including inactive activities, and skips unused server mappings.
+If a replacement is missing, the migration screen lists the old and new IDs to
+configure. If a Remote lookup fails, retry migration after restoring access;
+no activity updates begin until the prerequisite lookups succeed.
+Use the integration manager's migration flow, or run integration setup again and
+choose **Migrate Entities**, enter previous version `1.0.0`, and follow the Remote
+authentication prompts. The framework updates activity references, including
+button mappings, pages, and sequences. Afterward, remove the unused legacy sensors;
+you do not need to rebuild those activity references manually.
 
 See [device lifecycle notes](docs/lifecycle.md) for connection ownership,
 standby/recovery policy, validation, and known framework limitations.

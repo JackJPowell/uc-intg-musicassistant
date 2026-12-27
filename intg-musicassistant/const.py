@@ -10,6 +10,8 @@ the integration.
 from dataclasses import dataclass
 from enum import StrEnum
 
+DRIVER_ID = "musicassistant_driver"
+
 
 @dataclass
 class DeviceConfig:

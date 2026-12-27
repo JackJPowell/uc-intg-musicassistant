@@ -26,6 +26,18 @@ from const import DeviceConfig
 _LOG = logging.getLogger(__name__)
 
 
+def _item_title(item) -> str:
+    """Format queue metadata without assuming every item has artists."""
+    media = item.media_item
+    title = (getattr(media, "name", "") if media is not None else "") or item.name or ""
+    artists = getattr(media, "artists", None)
+    if artists:
+        names = ", ".join(artist.name for artist in artists if artist.name)
+        if names:
+            return f"{names} – {title}"
+    return title
+
+
 class NowPlayingSensor(SensorEntity):
     """
     Sensor showing the currently playing track as "Artist – Title".
@@ -70,21 +82,32 @@ class NowPlayingSensor(SensorEntity):
             self.update(SensorAttributes(STATE=sensor.States.UNAVAILABLE, VALUE=""))
             return
 
-        current = queue.current_item
-        media_item = current.media_item
+        self.update(SensorAttributes(STATE=sensor.States.ON, VALUE=_item_title(queue.current_item)))
 
-        title: str = ""
-        if media_item is not None:
-            title = getattr(media_item, "name", "") or current.name or ""
-            artists = getattr(media_item, "artists", None)
-            if artists:
-                artist_str = ", ".join(a.name for a in artists if a.name)
-                if artist_str:
-                    title = f"{artist_str} – {title}"
-        else:
-            title = current.name or ""
 
-        self.update(SensorAttributes(STATE=sensor.States.ON, VALUE=title))
+class NextTrackSensor(SensorEntity):
+    """Show the server's next queue item, including its shuffle/repeat ordering."""
+
+    def __init__(self, config_device: DeviceConfig, device: _device_module.Device, player_id: str, player_name: str):
+        self._device, self._player_id = device, player_id
+        super().__init__(
+            create_entity_id(EntityTypes.SENSOR, config_device.identifier, f"{player_id}_next_track"),
+            f"{player_name} – Next track",
+            features=[],
+            attributes={sensor.Attributes.STATE: sensor.States.UNAVAILABLE, sensor.Attributes.VALUE: ""},
+            device_class=sensor.DeviceClasses.CUSTOM,
+            options={sensor.Options.CUSTOM_LABEL: f"{player_name} · Next"},
+        )
+        self.subscribe_to_device(device)
+
+    async def sync_state(self) -> None:
+        queue = self._device.get_queue(self._player_id) if self._device.is_connected else None
+        item = queue.next_item if queue is not None else None
+        self.update(
+            SensorAttributes(
+                STATE=sensor.States.ON if item else sensor.States.UNAVAILABLE, VALUE=_item_title(item) if item else ""
+            )
+        )
 
 
 class QueuePositionSensor(SensorEntity):
