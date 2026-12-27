@@ -14,8 +14,10 @@ from __future__ import annotations
 import asyncio
 import logging
 from asyncio import AbstractEventLoop
+from collections.abc import Callable
 from typing import Any
 
+import aiohttp
 from music_assistant_client import MusicAssistantClient
 from music_assistant_models.enums import EventType
 from music_assistant_models.player import Player
@@ -25,6 +27,7 @@ from ucapi_framework import BaseConfigManager, ExternalClientDevice
 
 from artwork import get_image_url
 from const import MA_REPEAT_MAP, MA_STATE_MAP, UC_REPEAT_MAP, DeviceConfig
+from ma_connection import wait_for_initial_state
 
 _LOG = logging.getLogger(__name__)
 
@@ -66,13 +69,16 @@ class Device(ExternalClientDevice):
             # automatically if the MA WebSocket drops.
             enable_watchdog=True,
             watchdog_interval=30,
-            reconnect_delay=5,
+            reconnect_delay=1,
+            reconnect_max_delay=30,
+            reconnect_backoff_factor=2,
             max_reconnect_attempts=0,  # infinite retries
         )
 
         self._init_ready: asyncio.Event = asyncio.Event()
         self._listen_task: asyncio.Task | None = None
-        self._poll_task: asyncio.Task | None = None
+        self._session: aiohttp.ClientSession | None = None
+        self._unsubscribers: list[Callable[[], None]] = []
 
     # =========================================================================
     # Properties
@@ -137,7 +143,16 @@ class Device(ExternalClientDevice):
         if not self.address:
             raise ValueError("No server address configured")
         token = self._device_config.token or None
-        return MusicAssistantClient(self.address, None, token=token)
+        # Own the session independently so a failed client close cannot leak it.
+        session = aiohttp.ClientSession()
+        try:
+            client = MusicAssistantClient(self.address, session, token=token)
+        except BaseException:
+            # The framework has not received this client or session yet.
+            await session.close()
+            raise
+        self._session = session
+        return client
 
     async def connect_client(self) -> None:
         """
@@ -153,56 +168,77 @@ class Device(ExternalClientDevice):
 
         self._init_ready.clear()
 
-        client.subscribe(
-            self._on_player_event,
-            (
-                EventType.PLAYER_ADDED,
-                EventType.PLAYER_UPDATED,
-                EventType.PLAYER_REMOVED,
-            ),
+        self._unsubscribers.append(
+            client.subscribe(
+                self._on_player_event,
+                (
+                    EventType.PLAYER_ADDED,
+                    EventType.PLAYER_UPDATED,
+                    EventType.PLAYER_REMOVED,
+                ),
+            )
         )
-        client.subscribe(
-            self._on_queue_event,
-            (EventType.QUEUE_ADDED, EventType.QUEUE_UPDATED),
+        self._unsubscribers.append(
+            client.subscribe(
+                self._on_queue_event,
+                (EventType.QUEUE_ADDED, EventType.QUEUE_UPDATED),
+            )
         )
 
         # start_listening() connects, fetches all state, sets init_ready, then blocks.
         # Run it in the background so we can await init_ready here.
         self._listen_task = asyncio.create_task(client.start_listening(init_ready=self._init_ready))
 
-        try:
-            await asyncio.wait_for(self._init_ready.wait(), timeout=30)
-        except asyncio.TimeoutError as exc:
-            self._listen_task.cancel()
-            self._listen_task = None
-            raise ConnectionError("Timed out waiting for Music Assistant initial state") from exc
+        # The framework owns retries and cleans up failed/cancelled attempts.
+        await wait_for_initial_state(self._listen_task, self._init_ready)
 
         _LOG.info("[%s] Connected – %d players found", self.log_id, len(self.players))
-        self._poll_task = asyncio.create_task(self._initial_sync())
+        # Existing entities receive this update. Newly registered subscriptions
+        # receive their initial state through the framework's refresh path.
         self.push_update()
 
     async def disconnect_client(self) -> None:
         """Stop the listening task and disconnect the MA client."""
-        for task in (self._poll_task, self._listen_task):
-            if task is not None and not task.done():
-                task.cancel()
-                try:
-                    await task
-                except (asyncio.CancelledError, Exception):  # pylint: disable=broad-except
-                    pass
-        self._poll_task = None
+        self._init_ready.clear()
+        unsubscribers, self._unsubscribers = self._unsubscribers, []
+        for unsubscribe in unsubscribers:
+            try:
+                unsubscribe()
+            except Exception:  # pylint: disable=broad-except
+                _LOG.exception("[%s] Failed to remove MA event subscription", self.log_id)
+        task = self._listen_task
         self._listen_task = None
+        if task is not None:
+            task.cancel()
+            try:
+                await task
+            except asyncio.CancelledError:
+                # Expected when stopping our listener; preserve caller cancellation.
+                current = asyncio.current_task()
+                if current is not None and current.cancelling():
+                    raise
+            except Exception:  # pylint: disable=broad-except
+                _LOG.exception("[%s] MA listener failed during cleanup", self.log_id)
         client: MusicAssistantClient | None = self._client
         if client is not None:
-            try:
-                await client.disconnect()
-            except Exception as exc:  # pylint: disable=broad-except
-                _LOG.debug("[%s] Disconnect error: %s", self.log_id, exc)
+            await client.disconnect()
+
+    async def cleanup_resources(self) -> None:
+        """Close our session after the framework has stopped the client transport."""
+        session, self._session = self._session, None
+        if session is not None:
+            await session.close()
 
     def check_client_connected(self) -> bool:
-        """Return True if the MA WebSocket is currently connected."""
+        """Return True once the live listener has loaded initial state."""
         client: MusicAssistantClient | None = self._client
-        return client is not None and client.connection.connected
+        return (
+            client is not None
+            and client.connection.connected
+            and self._init_ready.is_set()
+            and self._listen_task is not None
+            and not self._listen_task.done()
+        )
 
     # =========================================================================
     # MA event handlers
@@ -210,23 +246,13 @@ class Device(ExternalClientDevice):
 
     def _on_player_event(self, _event: Any) -> None:
         """Handle player_added / player_updated / player_removed events."""
-        self.push_update()
+        if self.check_client_connected():
+            self.push_update()
 
     def _on_queue_event(self, _event: Any) -> None:
         """Handle queue_added / queue_updated events."""
-        self.push_update()
-
-    async def _initial_sync(self) -> None:
-        """
-        One-shot initial sync after entity registration completes.
-
-        push_update() at the end of connect_client() fires before the framework
-        has registered entities, so entities miss the initial state.  A short
-        delay here lets async_register_available_entities() finish so that the
-        push_update() below actually reaches all subscribed entities.
-        """
-        await asyncio.sleep(1)
-        self.push_update()
+        if self.check_client_connected():
+            self.push_update()
 
     # =========================================================================
     # Derived state helpers (used by entity sync_state)
@@ -447,8 +473,7 @@ class Device(ExternalClientDevice):
 
     async def add_to_favorites(self, player_id: str) -> None:
         """Add currently playing item to favorites."""
-        if self._client:
-            await self._client.players.add_currently_playing_to_favorites(player_id)
+        await self._connected_client().players.add_currently_playing_to_favorites(player_id)
 
     # =========================================================================
     # Commands – Media Browsing / Play URI
@@ -463,9 +488,7 @@ class Device(ExternalClientDevice):
         They are passed directly to ``player_queues/play_media``.
         """
         _LOG.debug("[%s] play_uri: %s → %s", self.log_id, player_id, uri)
-        if self._client is None:
-            raise ConnectionError("Not connected to Music Assistant")
-        await self._client.player_queues.play_media(queue_id=player_id, media=uri)
+        await self._connected_client().player_queues.play_media(queue_id=player_id, media=uri)
 
     # =========================================================================
     # Commands – Source / Sound Mode
@@ -501,6 +524,10 @@ class Device(ExternalClientDevice):
 
     async def _send(self, command: str, **kwargs: Any) -> Any:
         """Send a command to the MA server via the WebSocket client."""
-        if self._client is None:
+        return await self._connected_client().send_command(command, **kwargs)
+
+    def _connected_client(self) -> MusicAssistantClient:
+        """Reject direct commands during startup, recovery, or explicit disconnect."""
+        if not self.is_connected:
             raise ConnectionError("Not connected to Music Assistant")
-        return await self._client.send_command(command, **kwargs)
+        return self._client

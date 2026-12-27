@@ -26,6 +26,16 @@ distinguishable when they share a page. The server-wide Active Players sensor
 uses **Playing**. Full entity names, such as **Kitchen – Now Playing** and
 **Kitchen – Queue Position**, remain available for configuration.
 
+## Upgrading an existing installation
+
+Remove the old **Active Players** sensor from the remote configuration and add
+the newly available sensor again. Its entity ID has changed to fix subscription
+and connection-state updates. Now Playing and Queue Position sensors retain
+their existing IDs.
+
+See [device lifecycle notes](docs/lifecycle.md) for connection ownership,
+standby/recovery policy, validation, and known framework limitations.
+
 ## Requirements
 
 - [Music Assistant](https://music-assistant.io/) server 2.x running on your network

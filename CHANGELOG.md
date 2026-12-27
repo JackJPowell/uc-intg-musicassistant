@@ -7,6 +7,22 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## 1.0.0
 
+### Fixed
+
+- Use framework shutdown from the driver entry point and remove the fixed-delay
+  initial-sync task in favor of subscription refresh.
+- Own the runtime HTTP session explicitly, detach MA callbacks during cleanup,
+  and reject direct commands until initial state is ready.
+- Add lifecycle regression tests and document two framework lifecycle gaps with
+  minimal expected-failure reproducers in `docs/lifecycle.md`.
+
+- Route authentication submissions correctly after selecting a discovered server.
+- Correct the Active Players sensor device ID. Existing installations must remove
+  and re-add this sensor on the remote.
+- Detect failed Music Assistant listeners immediately and clean up setup listeners.
+- Use framework reconnect backoff starting at 1 second and capped at 30 seconds.
+- Return service unavailable for browse/search while the connection is recovering.
+
 ### Changed
 
 - Add compact sensor labels using the Music Assistant player name (e.g. “Kitchen · Now playing” and “Kitchen · Queue”) and “Playing” for the server-wide count, preserving full entity names for configuration.

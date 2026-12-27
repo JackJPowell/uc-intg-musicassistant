@@ -11,7 +11,6 @@ from __future__ import annotations
 
 import asyncio
 import logging
-import os
 
 from ucapi_framework import BaseConfigManager, BaseIntegrationDriver, get_config_path
 
@@ -28,25 +27,12 @@ _LOG = logging.getLogger("driver")
 
 async def main() -> None:
     """Start the Music Assistant integration driver."""
-    logging.basicConfig()
-
-    level = os.getenv("UC_LOG_LEVEL", "INFO").upper()
-    for name in (
-        "driver",
-        "device",
-        "media_player",
-        "select_entity",
-        "sensor",
-        "setup",
-    ):
-        logging.getLogger(name).setLevel(level)
-
-    _LOG.info("Starting Music Assistant integration driver")
+    BaseIntegrationDriver.configure_logging()
 
     # BaseIntegrationDriver manages one Device per configured MA server and
     # auto-registers entity instances as they are created.
     # require_connection_before_registry=True ensures entities are only registered
-    # after establish_connection() succeeds and device.players is populated.
+    # after connect_client() has loaded initial state and populated device.players.
     #
     # Factory lambdas iterate over device.players so that one set of entities is
     # created per MA player discovered on the server.
@@ -76,17 +62,19 @@ async def main() -> None:
         config_class=DeviceConfig,
     )
 
-    # Load any previously configured MA servers
-    await driver.register_all_configured_devices()
+    try:
+        # Load any previously configured MA servers
+        await driver.register_all_configured_devices()
 
-    # Discover Music Assistant servers on the local network via Zeroconf (_mass._tcp.local.)
-    discovery = DeviceDiscovery(timeout=4)
-    setup_handler = MusicAssistantSetupFlow.create_handler(driver, discovery=discovery)
+        # Discover MA servers via Zeroconf (_mass._tcp.local.).
+        discovery = DeviceDiscovery(timeout=4)
+        setup_handler = MusicAssistantSetupFlow.create_handler(driver, discovery=discovery)
 
-    await driver.api.init("driver.json", setup_handler)
-
-    # Run forever
-    await asyncio.Future()
+        await driver.api.init("driver.json", setup_handler)
+        await driver.run()
+    finally:
+        # Also clean up if registration or API initialization fails before run().
+        await driver.shutdown()
 
 
 if __name__ == "__main__":

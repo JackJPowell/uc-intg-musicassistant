@@ -157,7 +157,7 @@ class ActivePlayersSensor(SensorEntity):
     ) -> None:
         self._device = device
 
-        entity_id = create_entity_id(EntityTypes.SENSOR, f"{config_device.identifier}_active_players")
+        entity_id = create_entity_id(EntityTypes.SENSOR, config_device.identifier, "active_players")
 
         _LOG.debug("Creating ActivePlayersSensor entity %s", entity_id)
 

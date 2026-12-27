@@ -156,21 +156,25 @@ class MusicAssistantMediaPlayer(MediaPlayerEntity):
 
     async def browse(self, options: BrowseOptions) -> BrowseResults | ucapi.StatusCodes:
         """Browse media library hierarchy or a specific path."""
-        if self._device is None or self._device.client is None:
+        if self._device is None or self._device.client is None or not self._device.is_connected:
             return ucapi.StatusCodes.SERVICE_UNAVAILABLE
         try:
             return await ma_browser.browse(self._device.client, options)
         except Exception as exc:  # pylint: disable=broad-except
+            if not self._device.is_connected:
+                return ucapi.StatusCodes.SERVICE_UNAVAILABLE
             _LOG.error("[%s] Browse error: %s", self._player_id, exc)
             return ucapi.StatusCodes.SERVER_ERROR
 
     async def search(self, options: SearchOptions) -> SearchResults | ucapi.StatusCodes:
         """Search the Music Assistant library."""
-        if self._device is None or self._device.client is None:
+        if self._device is None or self._device.client is None or not self._device.is_connected:
             return ucapi.StatusCodes.SERVICE_UNAVAILABLE
         try:
             return await ma_browser.search(self._device.client, options)
         except Exception as exc:  # pylint: disable=broad-except
+            if not self._device.is_connected:
+                return ucapi.StatusCodes.SERVICE_UNAVAILABLE
             _LOG.error("[%s] Search error: %s", self._player_id, exc)
             return ucapi.StatusCodes.SERVER_ERROR
 

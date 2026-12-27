@@ -17,6 +17,7 @@ from __future__ import annotations
 import asyncio
 import logging
 import re
+from contextlib import suppress
 from typing import Any
 from urllib.parse import urlparse, urlunparse
 
@@ -25,8 +26,10 @@ from music_assistant_client import MusicAssistantClient
 from music_assistant_client.exceptions import CannotConnect
 from ucapi import RequestUserInput, SetupError
 from ucapi_framework import BaseSetupFlow
+from ucapi_framework.setup import SetupSteps
 
 from const import DeviceConfig
+from ma_connection import wait_for_initial_state
 
 _LOG = logging.getLogger(__name__)
 
@@ -133,6 +136,9 @@ class MusicAssistantSetupFlow(BaseSetupFlow[DeviceConfig]):
           are not, validate the address and show the credentials screen.
         * If credentials are present, obtain/verify a token and connect.
         """
+        # Discovery calls query_device too. Subsequent forms must be routed
+        # back here rather than treated as another discovery selection.
+        self._setup_step = SetupSteps.MANUAL_ENTRY
         # ── Step 1: address only ────────────────────────────────────────────
         if "address" in input_values and "token" not in input_values and "username" not in input_values:
             raw = input_values.get("address", "")
@@ -209,15 +215,11 @@ class MusicAssistantSetupFlow(BaseSetupFlow[DeviceConfig]):
         _LOG.info("Verifying Music Assistant connection: %s", address)
 
         client = MusicAssistantClient(address, None, token=token)
+        task = None
         try:
             init_ready = asyncio.Event()
-            task = asyncio.ensure_future(client.start_listening(init_ready=init_ready))
-            try:
-                await asyncio.wait_for(init_ready.wait(), timeout=30)
-            except asyncio.TimeoutError as exc:
-                task.cancel()
-                _LOG.error("Timeout connecting to MA at %s", address)
-                raise TimeoutError from exc
+            task = asyncio.create_task(client.start_listening(init_ready=init_ready))
+            await wait_for_initial_state(task, init_ready)
 
             server_info = client.server_info
             if server_info is None:
@@ -258,6 +260,10 @@ class MusicAssistantSetupFlow(BaseSetupFlow[DeviceConfig]):
             return self.get_manual_entry_form()
 
         finally:
+            if task is not None:
+                task.cancel()
+                with suppress(asyncio.CancelledError, Exception):
+                    await task
             try:
                 await client.disconnect()
             except Exception:  # pylint: disable=broad-except
