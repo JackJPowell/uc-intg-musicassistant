@@ -196,7 +196,7 @@ def test_media_requests_during_recovery_return_service_unavailable(method, disco
         device.is_connected = disconnect_during_request
         entity = MusicAssistantMediaPlayer(CONFIG, device, "player", "Kitchen")
 
-        async def request(*_args):
+        async def request(*_args, **_kwargs):
             device.is_connected = False
             raise InvalidState("Not connected")
 

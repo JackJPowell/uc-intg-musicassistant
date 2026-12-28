@@ -582,6 +582,13 @@ class Device(ExternalClientDevice):
     # Commands – Media Browsing / Play URI
     # =========================================================================
 
+    async def play_queue_item(self, player_id: str, queue_id: str, item_id: str) -> None:
+        """Jump to an existing item, rejecting references to a no-longer-active queue."""
+        client = self._connected_client()
+        if self.queue_id(player_id) != queue_id:
+            raise ValueError("The player's active queue has changed; browse Current Queue again")
+        await client.player_queues.play_index(queue_id=queue_id, index=item_id)
+
     async def play_uri(self, player_id: str, uri: str) -> None:
         """
         Play a media item identified by its MA URI on the given player.

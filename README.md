@@ -12,6 +12,8 @@ Music Assistant is a free, open-source media player manager that lets you play m
 - Repeat and shuffle toggle
 - Source selection (where supported by the player)
 - Browse the MA library by artists, albums, tracks, playlists, and radio stations with full pagination
+- Browse **Current Queue** in the media browser and select a queued track to jump
+  to it without replacing the queue; grouped players show their shared active queue
 - Search the MA library by keyword
 - Play any browse or search result directly on a player
 - Now Playing sensor showing the current artist and track title per player

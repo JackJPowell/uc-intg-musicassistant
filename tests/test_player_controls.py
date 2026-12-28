@@ -10,11 +10,13 @@ from unittest.mock import AsyncMock
 import ucapi
 from music_assistant_models.enums import PlaybackState, RepeatMode
 from music_assistant_models.player import PlayerOption, PlayerOptionEntry, PlayerOptionType
-from ucapi import button, number, select, sensor, switch
+from ucapi import button, media_player, number, select, sensor, switch
+from ucapi.media_player import BrowseOptions
 from ucapi_framework import BaseIntegrationDriver
 
 from const import DeviceConfig
 from device import Device
+from media_player import MusicAssistantMediaPlayer
 from player_controls import create_player_controls
 from sensor import NextTrackSensor
 
@@ -33,6 +35,7 @@ def player(player_id, name="Kitchen", **kwargs):
             "available": True,
             "enabled": True,
             "active_source": None,
+            "source_list": [],
             "synced_to": None,
             "active_group": None,
             "can_group_with": set(),
@@ -392,3 +395,53 @@ class PlayerControlsTest(unittest.IsolatedAsyncioTestCase):
             await self.command(entities["kitchen_autoplay"], switch.Commands.ON), ucapi.StatusCodes.SERVICE_UNAVAILABLE
         )
         self.client.player_queues.autoplay.assert_not_awaited()
+
+    async def test_follower_browses_and_plays_existing_leader_queue_item(self):
+        self.player.synced_to = "bedroom"
+        self.queues["bedroom"].current_item = None
+        self.client.player_queues.get_queue_items = AsyncMock(return_value=[])
+        self.client.player_queues.play_index = AsyncMock()
+        self.client.player_queues.play_media = AsyncMock()
+        entity = MusicAssistantMediaPlayer(self.cfg, self.device, "kitchen", "Kitchen")
+        self.register(entity)
+
+        result = await entity.browse(BrowseOptions(media_id="current-queue"))
+        self.assertEqual(result.media.items, [])
+        self.client.player_queues.get_queue_items.assert_awaited_once_with(queue_id="bedroom", offset=0, limit=10)
+        self.assertEqual(
+            await self.command(
+                entity, media_player.Commands.PLAY_MEDIA, {"media_id": "queue-item:bedroom/unique-item"}
+            ),
+            ucapi.StatusCodes.OK,
+        )
+        self.client.player_queues.play_index.assert_awaited_once_with(queue_id="bedroom", index="unique-item")
+        self.client.player_queues.play_media.assert_not_awaited()
+
+        # A source/group change after browsing must not play an old queue.
+        self.player.synced_to = None
+        self.assertEqual(
+            await self.command(
+                entity, media_player.Commands.PLAY_MEDIA, {"media_id": "queue-item:bedroom/unique-item"}
+            ),
+            ucapi.StatusCodes.BAD_REQUEST,
+        )
+        self.assertEqual(self.client.player_queues.play_index.await_count, 1)
+
+    async def test_external_source_has_empty_queue_browser(self):
+        self.player.active_source = "line_in"
+        self.client.player_queues.get_queue_items = AsyncMock()
+        entity = MusicAssistantMediaPlayer(self.cfg, self.device, "kitchen", "Kitchen")
+        self.register(entity)
+        result = await entity.browse(BrowseOptions(media_id="current-queue"))
+        self.assertEqual(result.media.items, [])
+        self.client.player_queues.get_queue_items.assert_not_awaited()
+
+    async def test_library_playback_still_uses_play_media(self):
+        self.client.player_queues.play_media = AsyncMock()
+        entity = MusicAssistantMediaPlayer(self.cfg, self.device, "kitchen", "Kitchen")
+        self.register(entity)
+        self.assertEqual(
+            await self.command(entity, media_player.Commands.PLAY_MEDIA, {"media_id": "library://track/123"}),
+            ucapi.StatusCodes.OK,
+        )
+        self.client.player_queues.play_media.assert_awaited_once_with(queue_id="kitchen", media="library://track/123")

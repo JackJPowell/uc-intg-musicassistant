@@ -271,4 +271,4 @@ def test_release_metadata_agrees_with_migration_driver_id_and_version():
     lock = tomllib.loads((root / "uv.lock").read_text())
     locked_project = next(package for package in lock["package"] if package["name"] == project["project"]["name"])
     assert driver["driver_id"] == DRIVER_ID
-    assert driver["version"] == project["project"]["version"] == locked_project["version"] == "1.1.0"
+    assert driver["version"] == project["project"]["version"] == locked_project["version"]

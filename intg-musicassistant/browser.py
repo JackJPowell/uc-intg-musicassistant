@@ -23,20 +23,22 @@ Search returns artists, albums, tracks, playlists, and radio stations.
 from __future__ import annotations
 
 import logging
+import math
 from typing import TYPE_CHECKING, Any
+from urllib.parse import quote, unquote
 
 from music_assistant_models.enums import MediaType
 from music_assistant_models.media_items import (
     Album,
     Artist,
-    Audiobook,
     ItemMapping,
+    PlayableMediaItemType,
     Playlist,
-    PodcastEpisode,
     Radio,
-    SoundEffect,
     Track,
 )
+from music_assistant_models.player_queue import PlayerQueue
+from music_assistant_models.queue_item import QueueItem
 from ucapi.api_definitions import Pagination
 from ucapi.media_player import (
     BrowseMediaItem,
@@ -64,6 +66,8 @@ _ALBUMS_ID = "library:albums"
 _TRACKS_ID = "library:tracks"
 _PLAYLISTS_ID = "library:playlists"
 _RADIO_ID = "library:radio"
+_QUEUE_ID = "current-queue"
+_QUEUE_ITEM_PREFIX = "queue-item:"
 
 
 # ---------------------------------------------------------------------------
@@ -120,8 +124,61 @@ def _item_uri(item: Any) -> str:
     return getattr(item, "uri", None) or str(getattr(item, "item_id", ""))
 
 
+def _duration_seconds(duration: float | None) -> int | None:
+    """Convert MA fractional seconds to the Remote's unsigned 32-bit seconds."""
+    if duration is None or not math.isfinite(duration) or not 0 <= duration <= 0xFFFFFFFF:
+        return None
+    return int(duration)
+
+
+def parse_queue_item_id(media_id: str) -> tuple[str, str] | None:
+    """Recognize an integration queue reference without confusing it with an MA URI."""
+    if not media_id.startswith(_QUEUE_ITEM_PREFIX):
+        return None
+    parts = media_id[len(_QUEUE_ITEM_PREFIX) :].split("/")
+    if len(parts) != 2 or not all(parts):
+        raise ValueError("Invalid queue item reference")
+    return unquote(parts[0]), unquote(parts[1])
+
+
+async def _browse_queue(
+    client: MusicAssistantClient, queue: PlayerQueue | None, page: int, offset: int, limit: int
+) -> BrowseResults:
+    """Fetch one page of the active queue directly from Music Assistant."""
+    children: list[BrowseMediaItem] = []
+    total = 0
+    if queue is not None and queue.available:
+        total = queue.items
+        items = await client.player_queues.get_queue_items(queue_id=queue.queue_id, offset=offset, limit=limit)
+        for item in items:
+            child = _track_item(client, item.media_item or item)
+            # Queue item IDs distinguish repeated tracks and remain stable after reordering.
+            child.media_id = (
+                f"{_QUEUE_ITEM_PREFIX}{quote(queue.queue_id, safe='')}/{quote(item.queue_item_id, safe='')}"
+            )
+            child.can_play = item.available
+            if item.duration is not None:
+                child.duration = _duration_seconds(item.duration)
+            child.thumbnail = _image_url(client, item) or child.thumbnail
+            if queue.current_item is not None and item.queue_item_id == queue.current_item.queue_item_id:
+                child.subtitle = f"Now playing · {child.subtitle}" if child.subtitle else "Now playing"
+            children.append(child)
+    return BrowseResults(
+        media=BrowseMediaItem(
+            media_id=_QUEUE_ID,
+            title="Current Queue",
+            media_class=MediaClass.PLAYLIST,
+            media_type=MediaContentType.PLAYLIST,
+            can_browse=True,
+            can_play=False,
+            items=children,
+        ),
+        pagination=Pagination(page=page, limit=limit, count=total),
+    )
+
+
 def _track_item(
-    client: MusicAssistantClient, track: Track | Radio | PodcastEpisode | Audiobook | SoundEffect | ItemMapping
+    client: MusicAssistantClient, track: PlayableMediaItemType | ItemMapping | QueueItem
 ) -> BrowseMediaItem:
     artist_str: str | None = None
     album_str: str | None = None
@@ -137,7 +194,7 @@ def _track_item(
         subtitle=artist_str,
         artist=artist_str,
         album=album_str,
-        duration=getattr(track, "duration", None),
+        duration=_duration_seconds(getattr(track, "duration", None)),
         thumbnail=_image_url(client, track),
     )
 
@@ -251,7 +308,9 @@ def _generic_item(client: MusicAssistantClient, item: Any) -> BrowseMediaItem:
 # ---------------------------------------------------------------------------
 
 
-async def browse(client: MusicAssistantClient, options: BrowseOptions) -> BrowseResults:
+async def browse(
+    client: MusicAssistantClient, options: BrowseOptions, *, queue: PlayerQueue | None = None
+) -> BrowseResults:
     """
     Return browse results for the given options.
 
@@ -262,12 +321,16 @@ async def browse(client: MusicAssistantClient, options: BrowseOptions) -> Browse
     - ``"library:tracks"``         → paginated track list
     - ``"library:playlists"``      → paginated playlist list
     - ``"library:radio"``          → paginated radio list
+    - ``"current-queue"``          → paginated items in this player's active queue
     - any MA URI (``provider://…``) → delegate to MA browse, return children
     """
     media_id = options.media_id or _ROOT_ID
     offset, limit = _paging(options)
     p = options.paging
     page = (p.page or 1) if p else 1
+
+    if media_id == _QUEUE_ID:
+        return await _browse_queue(client, queue, page, offset, limit)
 
     # ── Root ────────────────────────────────────────────────────────────────
     if media_id == _ROOT_ID:
@@ -278,6 +341,14 @@ async def browse(client: MusicAssistantClient, options: BrowseOptions) -> Browse
             media_id=_ROOT_ID,
             can_browse=True,
             items=[
+                BrowseMediaItem(
+                    title="Current Queue",
+                    media_class=MediaClass.PLAYLIST,
+                    media_type=MediaContentType.PLAYLIST,
+                    media_id=_QUEUE_ID,
+                    can_browse=True,
+                    can_play=False,
+                ),
                 BrowseMediaItem(
                     title="Artists",
                     media_class=MediaClass.ARTIST,
@@ -315,7 +386,7 @@ async def browse(client: MusicAssistantClient, options: BrowseOptions) -> Browse
                 ),
             ],
         )
-        return BrowseResults(media=root, pagination=_pagination(1, 5, 5, 0))
+        return BrowseResults(media=root, pagination=Pagination(page=1, limit=6, count=6))
 
     # ── Library sections ─────────────────────────────────────────────────────
     if media_id == _ARTISTS_ID:

@@ -5,6 +5,18 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## Unreleased
+
+### Added
+
+- Paginated Current Queue in each player's media browser, including a now-playing marker and playback of existing queue items without replacing the queue. Grouped players use their shared active queue.
+
+## v1.1.1
+
+### Fixed
+
+- Convert fractional Music Assistant track durations to integer seconds in browse and search responses, preventing Remote media loading errors such as `invalid type: floating point, expected u32`.
+
 ## 1.1.0
 
 ### Added

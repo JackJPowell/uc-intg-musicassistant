@@ -159,7 +159,7 @@ class MusicAssistantMediaPlayer(MediaPlayerEntity):
         if self._device is None or self._device.client is None or not self._device.is_connected:
             return ucapi.StatusCodes.SERVICE_UNAVAILABLE
         try:
-            return await ma_browser.browse(self._device.client, options)
+            return await ma_browser.browse(self._device.client, options, queue=self._device.get_queue(self._player_id))
         except Exception as exc:  # pylint: disable=broad-except
             if not self._device.is_connected:
                 return ucapi.StatusCodes.SERVICE_UNAVAILABLE
@@ -265,7 +265,11 @@ class MusicAssistantMediaPlayer(MediaPlayerEntity):
                 case Commands.PLAY_MEDIA:
                     media_id = (params or {}).get("media_id", "")
                     if media_id:
-                        await self._device.play_uri(self._player_id, media_id)
+                        queue_item = ma_browser.parse_queue_item_id(media_id)
+                        if queue_item is not None:
+                            await self._device.play_queue_item(self._player_id, *queue_item)
+                        else:
+                            await self._device.play_uri(self._player_id, media_id)
                     else:
                         return ucapi.StatusCodes.BAD_REQUEST
 
