@@ -5,7 +5,7 @@ from __future__ import annotations
 import asyncio
 import unittest
 from types import SimpleNamespace
-from unittest.mock import AsyncMock
+from unittest.mock import AsyncMock, Mock
 
 import ucapi
 from music_assistant_models.enums import PlaybackState, RepeatMode
@@ -16,8 +16,10 @@ from ucapi_framework import BaseIntegrationDriver
 
 from const import DeviceConfig
 from device import Device
+from driver import create_player_entities
 from media_player import MusicAssistantMediaPlayer
 from player_controls import create_player_controls
+from select_entity import SourceSelect
 from sensor import NextTrackSensor
 
 
@@ -96,6 +98,70 @@ class PlayerControlsTest(unittest.IsolatedAsyncioTestCase):
         for entity in entities:
             self.register(entity)
         return {entity.id.rsplit(".", 1)[-1]: entity for entity in entities}
+
+    async def test_source_select_publishes_initial_options_to_remote(self):
+        self.player.source_list = [
+            SimpleNamespace(id="kitchen", name="Music Assistant Queue", passive=False),
+            SimpleNamespace(id="tv", name="TV", passive=True),
+        ]
+        self.player.active_source = "kitchen"
+        entity = self.register(SourceSelect(self.cfg, self.device, "kitchen", "Kitchen"))
+        published = Mock()
+        self.driver.api.configured_entities.add_listener(ucapi.Events.ENTITY_ATTRIBUTES_UPDATED, published)
+
+        await entity.sync_state()
+
+        published.assert_called_once_with(
+            entity.id,
+            ucapi.EntityTypes.SELECT,
+            {
+                select.Attributes.STATE: select.States.ON,
+                select.Attributes.OPTIONS: ["Music Assistant Queue"],
+                select.Attributes.CURRENT_OPTION: "Music Assistant Queue",
+            },
+        )
+        self.assertEqual(entity.select_options, ["Music Assistant Queue"])
+        published.reset_mock()
+        await entity.sync_state()
+        published.assert_not_called()
+
+        self.player.source_list = []
+        self.player.active_source = None
+        await entity.sync_state()
+        published.assert_called_once_with(
+            entity.id,
+            ucapi.EntityTypes.SELECT,
+            {
+                select.Attributes.STATE: select.States.UNAVAILABLE,
+                select.Attributes.OPTIONS: [],
+                select.Attributes.CURRENT_OPTION: "",
+            },
+        )
+
+    async def test_entity_factory_skips_all_controls_for_disabled_players_but_keeps_offline_players(self):
+        self.player.enabled = False
+        self.player.source_list = [SimpleNamespace(name="Music Assistant Queue", passive=False)]
+        offline = self.client.players["bedroom"]
+        offline.available = False
+        offline.source_list = [SimpleNamespace(name="Music Assistant Queue", passive=False)]
+
+        entities = create_player_entities(self.cfg, self.device)
+        ids = {entity.id for entity in entities}
+        self.assertFalse(any(".kitchen" in entity_id for entity_id in ids))
+        self.assertIn("media_player.server.bedroom", ids)
+        self.assertIn("select.server.bedroom_source", ids)
+        self.assertIn("sensor.server.bedroom_now_playing", ids)
+        self.assertIn("sensor.server.bedroom_queue_pos", ids)
+        self.assertIn("sensor.server.bedroom_next_track", ids)
+        self.assertIn("button.server.bedroom_clear_queue", ids)
+        self.assertIn("switch.server.bedroom_shuffle", ids)
+        self.assertIn("select.server.bedroom_repeat", ids)
+        self.assertEqual(self.device.get_ucapi_state("bedroom"), media_player.States.UNAVAILABLE)
+
+    async def test_entity_factory_handles_all_players_disabled(self):
+        for item in self.client.players:
+            item.enabled = False
+        self.assertEqual(create_player_entities(self.cfg, self.device), [])
 
     def register(self, entity):
         self.driver.add_entity(entity, notify=False)

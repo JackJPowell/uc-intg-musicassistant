@@ -5,7 +5,18 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## Unreleased
+## v1.1.2
+
+### Fixed
+
+- Publish source-select options and active source before updating stored state,
+  fixing selectors that stayed empty on the Remote despite available MA sources.
+- Skip disabled Music Assistant players when creating entities, while retaining
+  enabled players that are temporarily offline.
+- Register setup entity inventories without per-entity lifecycle announcements,
+  preventing large inventories from filling the outgoing event queue and dropping
+  setup-complete. Credential updates also suppress the old inventory's removal
+  announcements; runtime entity notifications remain enabled.
 
 ### Added
 

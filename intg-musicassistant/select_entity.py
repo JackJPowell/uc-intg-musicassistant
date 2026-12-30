@@ -68,10 +68,15 @@ class SourceSelect(SelectEntity):
         sources = self._device.get_source_list(self._player_id)
         active = self._device.get_active_source(self._player_id)
 
-        self.set_options(sources)
-        self.set_current_option(active)
-        self.set_state(select.States.ON if sources else select.States.UNAVAILABLE)
-        self.update(self.attributes)
+        # Publish before mutating the shared configured entity, so the framework
+        # can detect changes and notify the Remote instead of filtering them out.
+        self.update(
+            {
+                select.Attributes.OPTIONS: sources,
+                select.Attributes.CURRENT_OPTION: active or "",
+                select.Attributes.STATE: select.States.ON if sources else select.States.UNAVAILABLE,
+            }
+        )
 
     # =========================================================================
     # Command handler

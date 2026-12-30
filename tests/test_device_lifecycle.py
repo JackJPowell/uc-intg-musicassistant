@@ -349,7 +349,7 @@ class DriverEntryPointTest(unittest.IsolatedAsyncioTestCase):
         driver.api.init = AsyncMock(side_effect=RuntimeError("API init failed"))
         driver.shutdown = AsyncMock()
         with (
-            patch.object(driver_module, "BaseIntegrationDriver", return_value=driver),
+            patch.object(driver_module, "MusicAssistantIntegrationDriver", return_value=driver),
             patch.object(driver_module, "BaseConfigManager"),
             patch.object(driver_module, "get_config_path", return_value="unused.json"),
             patch.object(driver_module.MusicAssistantSetupFlow, "create_handler"),
@@ -365,7 +365,7 @@ class DriverEntryPointTest(unittest.IsolatedAsyncioTestCase):
         driver.run = AsyncMock(side_effect=asyncio.CancelledError())
         driver.shutdown = AsyncMock()
         with (
-            patch.object(driver_module, "BaseIntegrationDriver", return_value=driver),
+            patch.object(driver_module, "MusicAssistantIntegrationDriver", return_value=driver),
             patch.object(driver_module, "BaseConfigManager"),
             patch.object(driver_module, "get_config_path", return_value="unused.json"),
             patch.object(driver_module.MusicAssistantSetupFlow, "create_handler"),
